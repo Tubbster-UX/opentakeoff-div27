@@ -298,11 +298,11 @@ export function registerBidTools(server: McpServer, ctx: BidToolsCtx): void {
 
 /** The server instructions' bid section (src/mcp.ts appends it). */
 export const BID_INSTRUCTIONS = [
-  "BIDS: the owner now prices and proposes in D-Tools Cloud (see D-TOOLS CLOUD below); use these bid tools only when the owner asks for a bid priced on this server. Then Claude prices the owner's bids as drafts. Workflow:",
+  "BIDS: the owner estimates on this server; Claude prices the owner's bids as drafts here, and D-Tools Cloud then sends the client quote (see D-TOOLS CLOUD below). Workflow:",
   "1. get_playbook and get_settings first, every bid; follow the playbook. Fill unset settings only from the playbook or the owner (update_settings; percentages are fractions, 0.15 = 15%).",
   "2. Take off in the project (open_project, counts, cable_setup, routes, link_run) as the playbook says.",
   "3. price_bid {project, inputs}: it writes outputs/bid/bid.json and returns the base bid, gaps and flags.",
   "4. Close gaps: find_prices; else look the price up online and record_prices it (URL + today's date), or from the owner's uploaded distributor quotes (quote reference); fix settings and unlinked devices. price_bid again until no gaps remain.",
-  "5. Then the bid exports (workbook, proposal) and the marked set.",
+  "5. Then the workbook, the marked set and, for federal bids, the federal package; the client quote goes out from D-Tools (D-TOOLS CLOUD below), not export_gc_proposal, unless the owner asks for it.",
   "Never claim the bid is approved: only the owner approves, on the project page, and any new price_bid revision clears an approval. The engine's set_pricing / export_estimate are the generic estimate, not the owner's bid.",
 ].join("\n");

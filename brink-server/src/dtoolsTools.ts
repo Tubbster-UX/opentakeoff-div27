@@ -27,6 +27,7 @@ import { DtoolsStore, changedFields, checkProductRef, type DtoolsLinks, type Pro
 import { describeChanges, pick, SUMMARY_FIELDS, syncProject } from "./dtools/sync.ts";
 import { quoteLines, reconcile, refKey, refLabel, refMatches, takeoffFacts, type ReconcileResult } from "./dtools/reconcile.ts";
 import { catalogCsv, catalogRow, neededProducts, scopeText, type CatalogRow } from "./dtools/quoteInputs.ts";
+import { readBid } from "./approval.ts";
 import { readInstallDesign } from "./installApproval.ts";
 import { StorePriceBook, priceKey } from "./pricebook.ts";
 import { pricePerLineUnit } from "./bid/price.ts";
@@ -148,14 +149,14 @@ async function findInCatalog(client: DtoolsClient, ref: ProductRef): Promise<DtP
 
 /** The server instructions' D-Tools section (src/mcp.ts appends it). */
 export const DTOOLS_INSTRUCTIONS = [
-  "D-TOOLS CLOUD: the owner prices, proposes and manages projects in D-Tools Cloud. Do NOT price bids or write proposals / workbooks on this server (price_bid, the bid exports) unless the owner asks for that specifically: pricing, the price book, proposals and the quote live in D-Tools.",
-  "This server is for intake (the bid package), the plan takeoff with measured cable, reading specs and SOWs, federal documents, and keeping D-Tools in sync. Workflow per job:",
+  "D-TOOLS CLOUD: the owner ESTIMATES on this server (intake, takeoff with measured cable, price_bid on the owner's markup chain, the workbook) and this server makes EVERY document (marked set, federal package, crew install package). D-Tools Cloud SENDS the quote to the client and runs project management. Do not use export_gc_proposal unless the owner asks: the client quote goes out from D-Tools.",
+  "Workflow per job, after the bid is priced here (BIDS above):",
   "1. dtools_status {project}; dtools_find a client / opportunity, or dtools_create_client and dtools_create_opportunity {project} (links it). dtools_link links existing records. Claude may create and update clients, opportunities and project details on its own; every write is logged. Tell the owner what you changed.",
-  "2. Take off as usual. dtools_set_mapping maps each takeoff condition and cable type to a D-Tools product (brand + model or part number) and takeoff rooms to quote locations. Never guess a product: ask or dtools_find products.",
-  "3. dtools_quote_inputs {project}: the catalog import CSV (products D-Tools lacks) and the scope-by-location text. Give the owner both links: import the CSV in D-Tools (Catalog > My Products > Import/Export), then build the quote (Quote Assist takes the scope text). The API cannot write quote items.",
-  "4. dtools_link the quote, then dtools_reconcile {project}: differences between the quote and the takeoff, biggest money first. Walk the owner through them.",
-  "Price changes for the catalog: dtools_propose_prices only queues them with their source and date; the owner approves on the phone page. Never say a price was changed until the owner approved it.",
-  "dtools_sync re-reads the linked records (the D-Tools webhook also refreshes them); dtools_quote reads the quote in small pages.",
+  "2. dtools_set_mapping maps each takeoff condition and cable type to a D-Tools product (brand + model or part number) and takeoff rooms to quote locations. Never guess a product: ask or dtools_find products.",
+  "3. Make D-Tools carry the estimate's numbers: dtools_propose_prices with the unit costs / prices from the priced bid (source: the bid revision), so the D-Tools quote prices match. They are only queued; the owner approves on the phone page.",
+  "4. dtools_quote_inputs {project}: the catalog import CSV (products D-Tools lacks) and the scope-by-location text. Give the owner both links: import the CSV (Catalog > My Products > Import/Export), then build the quote (Quote Assist takes the scope text). The API cannot write quote items.",
+  "5. dtools_link the quote, then dtools_reconcile {project}: the quote against the takeoff (biggest money first) AND the quote total against the priced bid. Walk the owner through every difference before the quote is sent.",
+  "Never say a price was changed in D-Tools until the owner approved it. dtools_sync re-reads the linked records (the D-Tools webhook also refreshes them); dtools_quote reads the quote in small pages.",
 ].join("\n");
 
 export function registerDtoolsTools(server: McpServer, ctx: DtoolsToolsCtx): void {
@@ -473,6 +474,10 @@ export function registerDtoolsTools(server: McpServer, ctx: DtoolsToolsCtx): voi
     const r = await reconcileWithCatalog(c, facts, quote, mapping);
     await writeOutput(m.id, DTOOLS_OUTPUTS.reconcile, `${JSON.stringify({ schema: "brink.dtools-reconcile.v1", project: m.id, at: new Date().toISOString(), ...r }, null, 1)}\n`);
     const out = await pushAndLink(m.id, [DTOOLS_OUTPUTS.reconcile]);
+    // The estimate is made here; the quote D-Tools sends must carry the same total.
+    const bid = await readBid(deps, m.id);
+    const quotePrice = typeof (quote as { price?: unknown }).price === "number" ? (quote as { price: number }).price : null;
+    const estimate = estimateVsQuote(bid, quotePrice);
     const counts: Record<string, number> = {};
     for (const d of r.differences) counts[d.kind] = (counts[d.kind] ?? 0) + 1;
     return ok({
@@ -481,8 +486,9 @@ export function registerDtoolsTools(server: McpServer, ctx: DtoolsToolsCtx): voi
       differences: r.differences.slice(0, 25).map((d) => ({ kind: d.kind, impact: d.impact, message: d.message })),
       ...(r.differences.length > 25 ? { more: r.differences.length - 25 } : {}),
       ...(r.unmatchedRooms.length ? { unmatched_rooms: r.unmatchedRooms } : {}),
+      estimate_vs_quote: estimate,
       notes: r.notes, ...out,
-      next: r.differences.length ? "Walk the owner through the biggest differences first. Fix the takeoff here, or the owner fixes the quote in D-Tools; unmapped items need dtools_set_mapping." : "The quote matches the takeoff.",
+      next: r.differences.length || estimate.differs ? "Walk the owner through the biggest differences first. Fix the takeoff here, or the owner fixes the quote in D-Tools; unmapped items need dtools_set_mapping." : "The quote matches the takeoff.",
     });
   }));
 
@@ -566,4 +572,22 @@ export function registerDtoolsTools(server: McpServer, ctx: DtoolsToolsCtx): voi
       note: queued.length ? "Queued: the owner approves or rejects each on the project page (phone). Nothing in D-Tools changed yet; do not say it did." : "Nothing queued.",
     });
   }));
+}
+
+/** The priced bid (this server) against the D-Tools quote total: they must agree before the quote goes out. */
+export function estimateVsQuote(bid: { revision: number; status: string; approved?: { revision: number }; totals: { baseBid: number | null } } | null, quotePrice: number | null) {
+  if (!bid) return { differs: false, message: "No priced bid on this server yet (price_bid): the quote total cannot be checked against the estimate." };
+  const base = bid.totals.baseBid;
+  const approved = bid.status === "approved" && bid.approved?.revision === bid.revision;
+  if (base == null) return { differs: false, bid_revision: bid.revision, message: `Bid revision ${bid.revision} has no base bid yet (gaps): the quote total cannot be checked.` };
+  if (quotePrice == null) return { differs: false, bid_revision: bid.revision, base_bid: base, message: "The quote carries no total price." };
+  const diff = Math.round((quotePrice - base) * 100) / 100;
+  const differs = Math.abs(diff) >= 1;
+  const money = (n: number) => "$" + n.toFixed(2);
+  return {
+    differs, bid_revision: bid.revision, bid_approved: approved, base_bid: base, quote_price: quotePrice, difference: diff,
+    message: differs
+      ? `The D-Tools quote total (${money(quotePrice)}) differs from bid revision ${bid.revision} (${money(base)}) by ${money(diff)}. Find the lines that cause it before the quote is sent.`
+      : `The D-Tools quote total matches bid revision ${bid.revision}${approved ? " (approved)" : " (not approved yet)"}.`,
+  };
 }

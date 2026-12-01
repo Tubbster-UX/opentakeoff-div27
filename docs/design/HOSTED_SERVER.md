@@ -192,3 +192,22 @@ Owner decisions:
   lists every difference from the measured takeoff by room, ordered by money.
 - If the owner finds an item import in the quote editor, the file is matched
   to it; a request for write access to quote items goes to D-Tools.
+
+### Revised split (2026-12-01)
+
+After seeing D-Tools Cloud's connection view (a single small sheet, names cut
+off, no cable labels or ports, no title block: not usable by a crew), the
+owner set the split this way, which replaces the freeze above:
+
+- **This server estimates and makes every document:** intake, takeoff with
+  measured cable, price_bid on the owner's markup chain, the bid workbook, the
+  marked set, the federal package, and the crew install package (device plans,
+  pull-label plans, pull schedules, rack elevations, signal flow, mounting
+  details). The pricing engine, price book and workbook are back in active
+  development.
+- **D-Tools Cloud sends the client quote and runs project management.** The
+  GC proposal export stays unused unless the owner asks for it.
+- Bridge: Claude proposes D-Tools catalog prices from the priced bid (owner
+  approves), writes the catalog CSV and the scope text, and `dtools_reconcile`
+  checks the quote against the takeoff and the quote total against the priced
+  bid before the quote goes out.
