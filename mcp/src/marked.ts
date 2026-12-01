@@ -131,8 +131,12 @@ export async function exportMarkedPdf(session: Session, opts: MarkedPdfOpts) {
     ...(machine ? [`${machine} shape${machine === 1 ? "" : "s"} pending human review`] : []),
     ...(pendingRfis ? [`${pendingRfis} agent-raised RFI${pendingRfis === 1 ? "" : "s"} pending acceptance`] : []),
   ];
+  // OPENTAKEOFF_PLAIN_MARKS=1: a self-hosted server that prints its own title
+  // blocks drops the OpenTakeoff marks (watermark, footer, wordmark). The
+  // provenance disclosure stays: only the product name leaves it.
+  const plain = process.env.OPENTAKEOFF_PLAIN_MARKS === "1";
   const credit = creditParts.length
-    ? `${machine ? "Machine-traced" : "Agent-raised"} via OpenTakeoff MCP — ${creditParts.join(" · ")}`
+    ? `${machine ? "Machine-traced" : "Agent-raised"}${plain ? "" : " via OpenTakeoff MCP"} — ${creditParts.join(" · ")}`
     : null;
 
   const { bytes, pages } = await buildMarkedSetPdf({
@@ -154,7 +158,8 @@ export async function exportMarkedPdf(session: Session, opts: MarkedPdfOpts) {
     loadPdfData,
     credit,
     provenance: assignmentDisclosure(session.shapes, session.scheduleWithheld),
-    coverTitle: "OpenTakeoff · Marked Set",
+    coverTitle: plain ? "Marked Set" : "OpenTakeoff · Marked Set",
+    plain,
     // cable runs (Division 27): the cover's pull / pending / unlinked line,
     // present only when a cable takeoff exists
     cable: session.cableForMarkedSet(),

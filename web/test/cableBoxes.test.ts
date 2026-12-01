@@ -209,10 +209,12 @@ test("exports: report JSON cable.order, the CSV Cable order section, the Excel C
 
 test("no package_ft anywhere (or only an invalid one): every cable export is byte-identical to the base commit 28ea3cc", () => {
   const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
-  // printed by boxOutputs() on 28ea3cc, before package_ft existed
+  // printed by boxOutputs() on 28ea3cc, before package_ft existed. Exception
+  // (2026-12-01): legend alone was re-pinned when the marked set's legend
+  // wording followed the readable run labels (DATA-1-01); it is paper text.
   const BASE = {
     csv: "1dc76d24610351f5", csvMetric: "f824a12c90563465", json: "ec10c6b0f2bf8625", xlsx: "4505de68da52723e",
-    xlsxMetric: "90bb755abfa346e4", tables: "42d8569c361f4f14", tablesMetric: "50fcbff946b1958e", legend: "e743b967f48bbd58",
+    xlsxMetric: "90bb755abfa346e4", tables: "42d8569c361f4f14", tablesMetric: "50fcbff946b1958e", legend: "dea4906adeeb8f8d",
   };
   const hashes = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sha(v)]));
   assert.deepEqual(hashes(boxOutputs()), BASE);

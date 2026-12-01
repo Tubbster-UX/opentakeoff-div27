@@ -8,6 +8,9 @@
 // a cable session that uses neither field must reply byte-for-byte as before.
 // Minted ids come from a seeded randomUUID and timestamps are replaced by a
 // token, so the replies repeat exactly. Fixtures are invented.
+// Exception (2026-12-01): markedText alone was re-pinned when the marked
+// set's run labels changed from internal ids to readable labels (DATA-1-01)
+// and its legend wording followed; every other reply is still 28ea3cc's.
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
