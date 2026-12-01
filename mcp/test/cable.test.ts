@@ -16,7 +16,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildServer } from "../server.ts";
 import { Session } from "../src/session.ts";
 import { openPdf } from "../src/pdf.ts";
-import { runShortIds } from "../../web/src/lib/cable.js";
+import { runShortIds, runLabels } from "../../web/src/lib/cable.js";
 import { cableMediumScenario } from "./fixtures/cableMediumScenario.ts";
 
 const PLAN = fileURLToPath(new URL("../../demo/sample-plan.pdf", import.meta.url));
@@ -422,7 +422,7 @@ test("a run past 295 ft per cable over the wire: counted, flagged over_length on
 
 // ── Phase 3: the marked set burns the cable runs (docs/design/CABLE_SETUP.md) ──
 
-test("export_marked_pdf: route chips carry run ID + device condition + per-cable LF, devices carry the run ID, the TR its name; the cover adds the cable lines; generic route chips give way", async () => {
+test("export_marked_pdf: route chips carry the run label (tag + number) + per-cable LF, devices carry the run label, the TR its name; the cover adds the cable lines; generic route chips give way", async () => {
   const { client, tr, devW, devC, rtW, rtC } = await worked();
   await ok(client, "edit_condition", { condition: "CAM-1", cable_setup: { vertical_ft: 130.05 } });   // → 295.05 ft per cable
   const extra = await ok(client, "place_count", { sheet: KEY, points: [[1800, 1000]], condition: "DATA-1" });
@@ -430,7 +430,7 @@ test("export_marked_pdf: route chips carry run ID + device condition + per-cable
   await ok(client, "link_run", { device_shape_ids: [devC], route_shape_ids: [rtC], tr_id: tr });
   await ok(client, "hold_devices", { device_shape_ids: [extra.shape_ids[0]], reason: "by others" });
   const runs = (await ok(client, "list_runs", {})).runs;
-  const short = runShortIds(runs.map((r: any) => r.run_id));
+  const short = runLabels(runs.map((r: any) => ({ id: r.run_id, finish_tag: r.finish_tag ?? r.condition, status: r.status })));
   const sW = short.get(runs[0].run_id)!, sC = short.get(runs[1].run_id)!;
   const dir = await mkdtemp(path.join(tmpdir(), "ot-cable-marked-"));
   const out = path.join(dir, "cable marked set.pdf");
@@ -445,11 +445,13 @@ test("export_marked_pdf: route chips carry run ID + device condition + per-cable
   assert.ok(cover.includes("1 pull · 2 cables · 261 LF cable net · 292.3 LF order at 12% waste · 1 held"), cover);
   assert.ok(cover.includes("cable route pathway, not a cable quantity: cable LF is figured per run on each device condition"), cover);
   assert.ok(cover.includes("telecom room: where the runs home"), cover);
-  assert.ok(cover.includes("Route chips: run ID"), cover);
+  assert.ok(cover.includes("Route chips: run label"), cover);
   assert.ok(/! 1 linked run exceeds 295 ft per cable/.test(cover), cover);
-  assert.ok(sheet.includes(`${sW} · DATA-1 · 130.5 LF`), sheet);
-  assert.match(sheet, new RegExp(`${sC} · CAM-1 · 295(\\.\\d)? LF >295`));
-  assert.equal(sheet.split(sW).length - 1, 2, "the run ID prints twice: on the route chip and beside the device");
+  assert.equal(sW, "DATA-1-01");
+  assert.equal(sC, "CAM-1-01");
+  assert.ok(sheet.includes(`${sW} · 130.5 LF`), sheet);
+  assert.match(sheet, new RegExp(`${sC} · 295(\\.\\d)? LF >295`));
+  assert.equal(sheet.split(sW).length - 1, 2, "the run label prints twice: on the route chip and beside the device");
   assert.ok(sheet.includes("MDF"), "the TR is named on the sheet");
   assert.equal(/ROUTE · 87\.5 LF/.test(sheet), false, "a linked route's generic chip gives way to its run chip");
 });
@@ -797,7 +799,7 @@ test("edit_condition cable_setup medium + max_link_ft over the wire: fiber unche
   const cover = (await doc.page(1)).textContent.items.map((i: any) => i.str).join("\n");
   const sheet = (await doc.page(2)).textContent.items.map((i: any) => i.str).join("\n");
   await doc.destroy();
-  assert.match(sheet, / · CAM-1 · 600 LF >500/);
+  assert.match(sheet, /CAM-1-\d\d · 600 LF >500/);
   assert.ok(cover.includes("1 over its length limit per cable"), cover);
 
   // a type change keeps the medium and the limit (they describe the cable)

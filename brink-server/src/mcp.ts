@@ -23,6 +23,9 @@
 // Memory: a takeoff session holds its PDFs parsed in memory, so live sessions
 // are capped (default 12, the longest-idle is evicted) and a session idle for
 // 4 h is closed. Closing always lands the auto-save and pushes outputs first.
+// The owner's documents carry the owner's marks only: the engine's marked set
+// drops the OpenTakeoff watermark and footer (mcp/src/marked.ts).
+process.env.OPENTAKEOFF_PLAIN_MARKS ??= "1";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";

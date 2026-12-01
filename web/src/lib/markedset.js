@@ -239,7 +239,7 @@ function invertPixels(cv) {
   ctx.restore();
 }
 
-export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, markups, approvals = [], rfis: rfisIn = [], conditions, getPage, loadPdfData, company, clientInfo, credit = null, provenance = null, coverTitle = "Marked Set", units = "imperial", cable = null }) {
+export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, markups, approvals = [], rfis: rfisIn = [], conditions, getPage, loadPdfData, company, clientInfo, credit = null, provenance = null, coverTitle = "Marked Set", units = "imperial", cable = null, plain = false }) {
   // a withdrawn RFI is a tombstone (rfi.js liveRfis): its number stays
   // reserved but it prints nowhere — the schedule keeps the gap. An agent-
   // raised RFI prints exactly like a panel-raised one; who asked is on the
@@ -1032,8 +1032,10 @@ export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, mar
   }
 
   // the OpenTakeoff watermark on every page, cover included, in every branding
-  // mode (lib/pdfWatermark.js) — clear-label names the firm, it never removes this
-  for (const p of allPages) stampWatermark(p, { font, rgb, degrees, dark });
+  // mode (lib/pdfWatermark.js) — clear-label names the firm, it never removes
+  // this. `plain` (a self-hosted deployment's choice; NOTICE asks for the line,
+  // it does not require it) leaves it off.
+  if (!plain) for (const p of allPages) stampWatermark(p, { font, rgb, degrees, dark });
 
   const pages = doc.getPageCount();
   const bytes = await doc.save();

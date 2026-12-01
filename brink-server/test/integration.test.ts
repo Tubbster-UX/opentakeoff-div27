@@ -90,6 +90,16 @@ test("phone upload → unpack → search → open → takeoff → export link �
     await call(c1, "set_scale", { sheet, upp: 1 / 18 });
     await call(c1, "place_count", { sheet, points: [[400, 800], [700, 800], [1000, 800]], condition: "DATA-2" });
     const report = await call(c1, "export_report", { path: "report.json", project_name: "Invented Hangar" });
+    // the hosted server's marked set carries the owner's marks only: no OpenTakeoff watermark, footer or wordmark
+    await call(c1, "export_marked_pdf", { path: "marked set.pdf", project_name: "Invented Hangar" });
+    const markedBytes = await storage.getBytes(`projects/${p.id}/outputs/marked set.pdf`);
+    assert.ok(markedBytes, "the marked set is pushed to the store");
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const md = await getDocument({ data: new Uint8Array(markedBytes!), useSystemFonts: true }).promise;
+    let markedText = "";
+    for (let i = 1; i <= md.numPages; i++) markedText += (await (await md.getPage(i)).getTextContent()).items.map((it) => ("str" in it ? it.str : "")).join(" ") + "\n";
+    assert.match(markedText, /Marked Set/);
+    assert.doesNotMatch(markedText, /OpenTakeoff/);
     assert.match(text(report), /Download links[\s\S]*fsstore:\/\/projects\/invented-hangar\/outputs\/report\.json/);
     const after = (await projects.get(p.id))!;
     assert.ok(after.files.some((f) => f.kind === "output" && /report\.json$/.test(f.path)), "the report is recorded as an output");

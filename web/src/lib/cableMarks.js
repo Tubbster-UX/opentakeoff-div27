@@ -1,5 +1,5 @@
 // Marked set — Division 27 cable marks (docs/design/CABLE_SETUP.md, Phase 3:
-// "draws each route in its condition color with a chip showing run ID and
+// "draws each route in its condition color with a chip showing run label and
 // per-cable LF, and adds pulls, cables and order LF per condition to the
 // legend cover"). Pure: no pdf-lib, no DOM. lib/markedset.js asks this module
 // WHAT to burn and WHERE, then draws it; the placement and the legend text are
@@ -20,7 +20,7 @@
 // Chips and tags are placed greedily against everything already placed (the
 // markers included), trying points along the route and beside it, so dense
 // corridors spread out instead of stacking.
-import { runShortIds, hasCableSetup, isTrCondition, isRouteCondition, routeKindOf, TIA_MAX_LINK_FT, takeoffUsesLimits } from "./cable.js";
+import { runLabels, hasCableSetup, isTrCondition, isRouteCondition, routeKindOf, TIA_MAX_LINK_FT, takeoffUsesLimits } from "./cable.js";
 
 /** The chip's over-length mark: the run's own limit (a stated max_link_ft,
  *  else 295), rounded to 0.01 ft. */
@@ -102,7 +102,7 @@ export function cableSheetMarks(cable, { sheetId, shapes, conditions, W, H, ptSc
   const byId = new Map(onSheet.map((s) => [s.id, s]));
   const px = (s) => s.verts_norm.map(([nx, ny]) => [nx * W, ny * H]);
   const runs = cable.resolved.runs || [];
-  const short = runShortIds(runs);
+  const short = runLabels(runs);
   const k = 1 / ptScale;   // points → image px
   const box = (text, size) => ({ w: (measure(text, size) + CHIP_PAD_PT) * k, h: chipHeightPt(size) * k });
   const around = (x, y, b, gapPt) => {
@@ -125,7 +125,7 @@ export function cableSheetMarks(cable, { sheetId, shapes, conditions, W, H, ptSc
   }
   out.trLabels = placeLabels(trItems, { placed, W, H });
 
-  // a tag beside every device marker a run names — the run's short id
+  // a tag beside every device marker a run names — the run's label (DATA-2-01)
   const runByDevice = new Map();
   for (const r of runs) for (const d of r.device_shape_ids || []) if (!runByDevice.has(d)) runByDevice.set(d, r);
   const tagItems = [];
@@ -158,8 +158,8 @@ export function cableSheetMarks(cable, { sheetId, shapes, conditions, W, H, ptSc
     for (const s of segs) out.suppress.add(s.id);
     const tag = r.finish_tag || "?";
     const text = r.status === "linked"
-      ? `${short.get(r.id)} · ${tag} · ${fmtLen(r.per_cable_lf)}${r.over_length ? overMark(r) : ""}`
-      : `${short.get(r.id)} · ${tag} · ${r.status}`;
+      ? `${short.get(r.id) || tag} · ${fmtLen(r.per_cable_lf)}${r.over_length ? overMark(r) : ""}`
+      : `${short.get(r.id) || tag} · ${r.status}`;
     const b = box(text, CHIP_PT);
     const candidates = [];
     for (const s of segs) {
@@ -222,7 +222,7 @@ export function cableLegend(cable, conditions, { fmtLen }) {
       lines.set(c.id, "telecom room: where the runs home");
     }
   }
-  const key = "Route chips: run ID · device condition · per-cable LF (the Cable runs sheet lists every run in full); each device tag carries its run ID. Amber ring: unlinked device. Grey ring: held device.";
+  const key = "Route chips: run label (device tag + number) · per-cable LF (the Cable runs sheet lists every run in full); each device carries its run label. Amber ring: unlinked device. Grey ring: held device.";
   // boxes / reels per cable type (present once a condition states
   // package_ft): one line per type that has a box count; a type left blank
   // is explained by the warnings below

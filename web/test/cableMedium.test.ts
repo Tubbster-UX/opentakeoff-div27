@@ -111,7 +111,7 @@ test("no medium stated: 296 ft per cable is flagged, 295 is not — exactly as b
   assert.deepEqual(tables.summary[0], [...CABLE_SUMMARY_HEADER]);
   assert.equal(tables.summary[0][15], "Runs over 295 ft");
   assert.deepEqual(tables.runs[0], [...CABLE_RUNS_HEADER]);
-  assert.deepEqual(chipTexts(t, [data(), TR, ROUTE], copperPair().shapes).map((s: string) => s.replace(/^run-\w+ · /, "")), ["DATA-1 · 295 LF", "DATA-1 · 296 LF >295"]);
+  assert.deepEqual(chipTexts(t, [data(), TR, ROUTE], copperPair().shapes).map((s: string) => s), ["DATA-1-01 · 295 LF", "DATA-1-02 · 296 LF >295"]);
   assert.match(marks.cableLegend(t, [data(), TR, ROUTE], { fmtLen })!.meta, / · 1 over 295 ft per cable$/);
 });
 
@@ -125,7 +125,7 @@ test("medium copper: the same check — 296 flagged, 295 not, the same note — 
   assert.deepEqual(t.summary.warnings, ["1 linked run exceeds its length limit per cable. Over 295 ft (TIA-568 copper permanent link, 90 m): DATA-1 run-296 296 ft. Check the route; if it stands, the run needs a closer TR, or a length test and an owner notice."]);
   assert.equal(t.summary.totals.over_length_runs, 1, "a flag never changes a quantity");
   assert.equal(t.summary.totals.cable_lf, 591, "295 + 296, one cable each");
-  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s.replace(/^run-\w+ · /, "")), ["DATA-1 · 295 LF", "DATA-1 · 296 LF >295"]);
+  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s), ["DATA-1-01 · 295 LF", "DATA-1-02 · 296 LF >295"]);
 });
 
 test("fiber with no stated limit: a 600 ft run is not flagged and nothing warns", () => {
@@ -138,7 +138,7 @@ test("fiber with no stated limit: a 600 ft run is not flagged and nothing warns"
   assert.deepEqual(t.summary.warnings, []);
   assert.equal(t.summary.totals.over_length_runs, 0);
   assert.deepEqual([t.summary.rows[0].medium, t.summary.rows[0].limit_ft, t.summary.rows[0].limit_source], ["fiber", null, "none"]);
-  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s.replace(/^run-\w+ · /, "")), ["FIBER-1 · 600 LF"]);
+  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s), ["FIBER-1-01 · 600 LF"]);
   assert.doesNotMatch(marks.cableLegend(t, conds, { fmtLen })!.meta, /over/);
   // the runs sheet says it was not checked, and why
   const tables = cableTables(t) as any;
@@ -174,7 +174,7 @@ test("fiber with max_link_ft 500: the 600 ft run is flagged with the stated limi
   const block: any = cableReportBlock(t);
   assert.deepEqual([block.summary[0].limit_ft, block.summary[0].limit_source, block.summary[0].medium], [500, "stated", "fiber"]);
   // marked set: the chip shows the run's own limit; the cover counts without naming one
-  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s.replace(/^run-\w+ · /, "")), ["FIBER-1 · 600 LF >500"]);
+  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s), ["FIBER-1-01 · 600 LF >500"]);
   assert.match(marks.cableLegend(t, conds, { fmtLen })!.meta, / · 1 over its length limit per cable$/);
   // metric converts the Limit column like every other length
   const met = cableTables(t, { L: (v: number) => Math.round(v * 0.3048 * 100) / 100, lengthUnit: "m" }) as any;
@@ -194,7 +194,7 @@ test("a stated 1000 ft limit: the chip reads >1000 and 1000 per cable is not ove
   const shapes = [...BASE_SHAPES, count("f1", "c-fib", [0.3, 0.3]), count("f2", "c-fib", [0.6, 0.6]), line("r1000", "c-route", 950), line("r1001", "c-route", 951)];
   const t = computeCableTakeoff(conds, shapes, [run("run-1000", "f1", "r1000"), run("run-1001", "f2", "r1001")])!;
   assert.deepEqual([byId(t, "run-1000").over_length, byId(t, "run-1001").over_length], [undefined, true]);
-  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s.replace(/^run-\w+ · /, "")), ["FIBER-1 · 1000 LF", "FIBER-1 · 1001 LF >1000"]);
+  assert.deepEqual(chipTexts(t, conds, shapes).map((s: string) => s), ["FIBER-1-01 · 1000 LF", "FIBER-1-02 · 1001 LF >1000"]);
 });
 
 test("coax with no stated limit is not checked; coax with one is", () => {

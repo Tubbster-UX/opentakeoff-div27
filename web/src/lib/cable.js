@@ -1014,6 +1014,28 @@ export function computeCableTakeoff(conditions, shapes, runs, opts = {}) {
  *  chip prints ("run-c711ef"). Each is the record id's first 6 hex digits,
  *  lengthened only until no other id shares the prefix, so a reader finds the
  *  run in the Cable runs sheet by its start. Map(id → short). */
+/**
+ * Readable run labels for paper: the device condition's finish tag and a
+ * running number per tag, in run order ("DATA-2-01", "CAM-1-02"); a held
+ * device's record reads "HOLD-<tag>-01". Stable for a given run order, short
+ * enough for a chip, and meaningful to a crew, unlike an internal id.
+ * @param {any[]} runs resolved runs (or records) carrying id, finish_tag, status
+ * @returns {Map<string, string>}
+ */
+export function runLabels(runs) {
+  const counts = new Map();
+  const out = new Map();
+  for (const r of runs || []) {
+    if (!r || typeof r.id !== "string" || out.has(r.id)) continue;
+    const tag = (typeof r.finish_tag === "string" && r.finish_tag.trim()) || "RUN";
+    const key = (r.status === "held" || r.id.startsWith("hold-") ? "HOLD-" : "") + tag;
+    const n = (counts.get(key) || 0) + 1;
+    counts.set(key, n);
+    out.set(r.id, `${key}-${String(n).padStart(2, "0")}`);
+  }
+  return out;
+}
+
 export function runShortIds(records, min = 6) {
   const ids = [...new Set((records || []).map((r) => (typeof r === "string" ? r : r?.id)).filter((x) => typeof x === "string" && x))];
   const body = (id) => id.replace(/^(run|hold)-/, "").replace(/-/g, "");

@@ -6,7 +6,7 @@
 // Fixtures are invented. Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mintCableSetup, mintCableRun, mintCableHold, computeCableTakeoff, runShortIds } from "../src/lib/cable.js";
+import { mintCableSetup, mintCableRun, mintCableHold, computeCableTakeoff, runShortIds, runLabels } from "../src/lib/cable.js";
 import { cableSheetMarks, cableLegend, placeLabels, polylineAt, wrapText, CHIP_PT, TAG_PT, chipHeightPt } from "../src/lib/cableMarks.js";
 
 const cond = (id: string, tag: string, extra: any = {}) => ({ id, finish_tag: tag, color: "#2f7d54", fill: "#2f7d54", hatch: "solid", multiplier: 1, waste_pct: 0, materials: [], ...extra });
@@ -40,6 +40,13 @@ const marks = (sheetId: string, cable = computeCableTakeoff(CONDS, SHAPES, RUNS)
 const rect = (it: any) => ({ x0: it.x - it.w / 2, y0: it.y - it.h / 2, x1: it.x + it.w / 2, y1: it.y + it.h / 2 });
 const overlaps = (a: any, b: any) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0);
 
+test("runLabels: the device tag and a running number per tag, in run order; holds say HOLD; no tag → RUN", () => {
+  const l = runLabels([
+    { id: "run-1", finish_tag: "DATA-2" }, { id: "run-2", finish_tag: "WAP" }, { id: "run-3", finish_tag: "DATA-2" },
+    { id: "hold-4", finish_tag: "DATA-2", status: "held" }, { id: "run-5" }, { id: "run-1", finish_tag: "DATA-2" },
+  ]);
+  assert.deepEqual([...l.entries()], [["run-1", "DATA-2-01"], ["run-2", "WAP-01"], ["run-3", "DATA-2-02"], ["hold-4", "HOLD-DATA-2-01"], ["run-5", "RUN-01"]]);
+});
 test("runShortIds: six hex digits, lengthened only until unique; holds keep their prefix", () => {
   const ids = runShortIds([{ id: "run-c711ef94-73b7-4b56" }, { id: "run-c711ef00-0000" }, { id: "run-0a1b2c3d" }, { id: "hold-dddd4444-0000" }]);
   assert.deepEqual([...ids.values()], ["run-c711ef9", "run-c711ef0", "run-0a1b2c", "hold-dddd44"]);
@@ -65,12 +72,12 @@ test("placeLabels: a later label avoids an earlier one; with no room it takes th
   assert.equal("candidates" in out[0], false);
 });
 
-test("route sheet: one chip per run with run ID, device condition and per-cable LF; >295 flagged; withheld named; generic route chips suppressed", () => {
+test("route sheet: one chip per run with its readable label (tag + number) and per-cable LF; >295 flagged; withheld named; generic route chips suppressed", () => {
   const m = marks("rcp.pdf");
   assert.deepEqual(m.chips.map((c: any) => [c.text, c.tone]), [
-    ["run-aaaa11 · DATA-1 · 54.6 LF", "ok"],
-    ["run-bbbb22 · CAM-1 · 300.1 LF >295", "over"],
-    ["run-cccc33 · EAC-1 · withheld", "bad"],
+    ["DATA-1-01 · 54.6 LF", "ok"],
+    ["CAM-1-01 · 300.1 LF >295", "over"],
+    ["EAC-1-01 · withheld", "bad"],
   ]);
   assert.deepEqual([...m.suppress].sort(), ["r1", "r2", "r3"]);
   assert.equal(m.chips[1].color, "#7c3aed", "the chip border is the DEVICE condition's color");
@@ -83,11 +90,11 @@ test("route sheet: one chip per run with run ID, device condition and per-cable 
   assert.deepEqual([m.chips[0].x, m.chips[0].y], [polylineAt([[1700, 440], [340, 440], [340, 1100]], 0.25).x, 440]);
 });
 
-test("device sheet: each linked device tagged with its run ID beside the marker, TR named, rings on the unlinked and the held", () => {
+test("device sheet: each linked device tagged with its run label beside the marker, TR named, rings on the unlinked and the held", () => {
   const m = marks("comm.pdf");
   assert.deepEqual(m.chips, []);
   assert.equal(m.suppress.size, 0);
-  assert.deepEqual(m.tags.map((t: any) => [t.shape_id, t.text, t.tone]), [["d1", "run-aaaa11", "ok"], ["cam1", "run-bbbb22", "over"], ["door1", "run-cccc33", "bad"]]);
+  assert.deepEqual(m.tags.map((t: any) => [t.shape_id, t.text, t.tone]), [["d1", "DATA-1-01", "ok"], ["cam1", "CAM-1-01", "over"], ["door1", "EAC-1-01", "bad"]]);
   assert.equal(m.tags[0].h, chipHeightPt(TAG_PT) / PT);
   const d1 = [0.5 * W, 0.2 * H];
   assert.deepEqual([m.tags[0].x, m.tags[0].y], [d1[0] + 6 / PT + m.tags[0].w / 2, d1[1]], "first choice: just right of the marker");
@@ -121,7 +128,7 @@ test("legend cover: the meta line, a cable line per device condition (×N, waste
   assert.equal(lg.lines.get("c-door"), "0 pulls · 0 cables · 0 LF cable net · 0 LF order at 0% waste · 1 unlinked");
   assert.equal(lg.lines.get("c-route"), "cable route pathway, not a cable quantity: cable LF is figured per run on each device condition");
   assert.equal(lg.lines.get("c-tr"), "telecom room: where the runs home");
-  assert.match(lg.key, /^Route chips: run ID · device condition · per-cable LF/);
+  assert.match(lg.key, /^Route chips: run label \(device tag \+ number\) · per-cable LF/);
   assert.equal(lg.warnings.length, 1);
   assert.match(lg.warnings[0], /^1 linked run exceeds 295 ft per cable/);
   // ×N: a ×2 device condition doubles pulls, cables and LF on its line
